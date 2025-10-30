@@ -1,39 +1,47 @@
-// background.js — redirect blocked sites to a local "blocked.html" page
+// background.js — Foxus optimized and stable (Manifest V2)
 
-let allowedSites = [];
+let allowedSites = new Set();
 
-// Load allowed sites at startup
+// Load allowed sites from storage at startup
 browser.storage.local.get("allowedSites").then((result) => {
-  allowedSites = result.allowedSites || [];
+  allowedSites = new Set(result.allowedSites || []);
+  console.log("✅ Foxus started with allowed sites:", [...allowedSites]);
 });
 
-// Update the list when it changes
+// Update allowed sites dynamically when storage changes
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.allowedSites) {
-    allowedSites = changes.allowedSites.newValue || [];
+    allowedSites = new Set(changes.allowedSites.newValue || []);
+    console.log("🔄 Allowed sites updated:", [...allowedSites]);
   }
 });
 
-// Block or redirect logic
+// Function that blocks or redirects disallowed sites
 function blockOrRedirect(details) {
-  const url = new URL(details.url);
-  const hostname = url.hostname.replace(/^www\./, "");
+  try {
+    const url = new URL(details.url);
+    const hostname = url.hostname.replace(/^www\./, "");
 
-  if (!allowedSites.includes(hostname)) {
-    console.log("🚫 Blocked and redirected:", hostname);
+    // ✅ Allow if hostname or one of its parent domains is allowed
+    for (const allowed of allowedSites) {
+      if (hostname === allowed || hostname.endsWith("." + allowed)) {
+        return; // Allow request
+      }
+    }
 
-    // Redirect to the local blocked.html page inside the extension
-    return {
-      redirectUrl: browser.runtime.getURL("blocked.html")
-    };
+    // 🚫 Otherwise, redirect to local blocked.html
+    console.log("🚫 Blocked:", hostname);
+    return { redirectUrl: browser.runtime.getURL("blocked.html") };
+  } catch (err) {
+    console.error("Error processing request:", err);
   }
 }
 
-// Intercept all outgoing web requests
+// Intercept requests for full pages and iframes
 browser.webRequest.onBeforeRequest.addListener(
   blockOrRedirect,
-  { urls: ["<all_urls>"] },
+  { urls: ["<all_urls>"], types: ["main_frame", "sub_frame"] },
   ["blocking"]
 );
 
-console.log("✅ Foxus background script with redirection loaded");
+console.log("🦊 Foxus background script loaded and ready");
